@@ -147,3 +147,11 @@ Branch: `feature/yearmonth-period`
 - `add_missing_fields()` adds a missing `year` field as an empty `Int64` column.
 - Considered `period[Y]` to match `yearmonth`, but rejected: `df.year == 2024` silently
   returns False, `>= 2020` raises, and `to_sql` fails, which would break existing integer use.
+
+## 2026-12-09 10:07 — Docs deploy on Node 24
+
+Branch: `fix/docs-node-version`
+
+The MyST Pages deploy pinned Node 18, but the workflow installs the latest `mystmd`, which now
+requires Node >= 22, so every docs build on `main` failed before building. Set
+`node-version: 24.x` (current LTS). `mystmd` itself is still unpinned.
