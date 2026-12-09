@@ -11,6 +11,7 @@ import pytest
 
 from morpc.frictionless import (
     calver,
+    create_package,
     create_release,
     create_resource,
     get_private_release_asset,
@@ -635,6 +636,65 @@ def test_resolve_data_path_verifies_sha256_hash(tmp_path):
     (tmp_path / "data.csv").write_bytes(b"id,name\r\n1,changed\r\n")
     with pytest.raises(RuntimeError):
         resolve_data_path(resource, str(tmp_path))
+
+
+# --- validate_resource ---
+
+def _build_cached_url_resource(tmp_path, monkeypatch):
+    """Write a resource whose path is a release URL and whose _cache is present locally. Fails the test on any download."""
+    import morpc.req
+
+    _build_data(tmp_path)
+    resourcePath = tmp_path / "data.resource.yaml"
+    create_resource(
+        ASSET_URL,
+        resourcePath=str(resourcePath),
+        schemaPath="data.schema.yaml",
+        cache="data.csv",
+        name="parcels",
+        writeResource=True,
+    )
+
+    def _fail(*args, **kwargs):
+        raise AssertionError("The cached copy is present, so validation must not fetch the URL.")
+
+    monkeypatch.setattr(morpc.req, "get_file_safely", _fail)
+    monkeypatch.setattr(frictionless.Resource, "validate", _guard_url_validate(frictionless.Resource.validate))
+    return resourcePath
+
+
+def _guard_url_validate(validate):
+    """Wrap Resource.validate so validating a URL path fails loudly instead of hitting the network."""
+    def _validate(self, *args, **kwargs):
+        assert not str(self.path).startswith("http"), "validate_resource() validated the URL instead of the _cache copy."
+        return validate(self, *args, **kwargs)
+    return _validate
+
+
+def test_validate_resource_uses_cache_when_path_is_url(tmp_path, monkeypatch):
+    from morpc.frictionless import validate_resource
+
+    resourcePath = _build_cached_url_resource(tmp_path, monkeypatch)
+    assert validate_resource(str(resourcePath))
+
+
+def test_validate_resource_cache_still_checks_hash(tmp_path, monkeypatch):
+    from morpc.frictionless import validate_resource
+
+    resourcePath = _build_cached_url_resource(tmp_path, monkeypatch)
+    (tmp_path / "data.csv").write_bytes(b"id,name\r\n1,changed\r\n")
+    assert not validate_resource(str(resourcePath))
+
+
+def test_load_package_validates_cached_url_resource(tmp_path, monkeypatch):
+    # The reported failure: a local package whose resources point at a release URL, loaded with
+    # validate=True, read the cached data but then validated against the URL (404 on a private repo).
+    resourcePath = _build_cached_url_resource(tmp_path, monkeypatch)
+    create_package(str(tmp_path), [resourcePath.name], name="data", version="1.0.0")
+
+    results = load_package(str(tmp_path / "data.package.yaml"), validate=True)
+    data, _, _ = results["parcels"]
+    assert list(data["name"]) == ["alice", "bob"]
 
 
 # --- publish_paths ---

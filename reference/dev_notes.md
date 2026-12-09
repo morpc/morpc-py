@@ -68,3 +68,16 @@ command line length on the paths alone and fail the same way (WinError 206).
 release exists with only some assets. The rollback narrows that window but cannot close
 it: if the delete also fails, a partial release and its tag are left behind and must be
 removed by hand before retrying.
+
+## 2026-12-09 09:17 — Validate the _cache copy of a release-asset resource
+
+Branch: `fix/validate-uses-cache`
+
+`validate_resource()` validated a resource against its `path`, which for a published
+resource is a GitHub release URL. `load_data()` had already read and hash-checked the local
+`_cache` copy, but `validate=True` then fetched the URL, which fails with a 404 on a private
+release (frictionless sends no token) and fails offline.
+
+- When `path` is a URL and the `_cache` file exists next to the resource, validation now
+  runs against that local file. The existing CSV line-ending handling applies to it.
+- With no local cache, behavior is unchanged: the URL is validated.
