@@ -506,3 +506,30 @@ def test_add_missing_fields_adds_geopoint_as_nulls():
     out = add_missing_fields(pd.DataFrame({"id": [1, 2]}), schema)
 
     assert out["g"].isna().all()
+
+
+# --- year ---
+
+YEAR_SCHEMA = {"fields": [{"name": "id", "type": "integer"}, {"name": "y", "type": "year"}]}
+
+
+@pytest.mark.parametrize("values", [["2024", None], [2024, None], [2024.0, float("nan")]])
+def test_cast_field_types_year_is_nullable_int(values):
+    import frictionless
+    from morpc.frictionless import cast_field_types
+
+    out = cast_field_types(pd.DataFrame({"id": [1, 2], "y": values}), frictionless.Schema.from_descriptor(YEAR_SCHEMA))
+
+    assert out["y"].dtype == "Int64"
+    assert out["y"][0] == 2024
+    assert pd.isna(out["y"][1])
+
+
+def test_add_missing_fields_adds_year_as_nullable_int():
+    import frictionless
+    from morpc.frictionless import add_missing_fields
+
+    out = add_missing_fields(pd.DataFrame({"id": [1, 2]}), frictionless.Schema.from_descriptor(YEAR_SCHEMA))
+
+    assert out["y"].dtype == "Int64"
+    assert out["y"].isna().all()

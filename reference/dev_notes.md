@@ -135,3 +135,15 @@ It is the only other unsupported type used in local MORPC schemas (morpc-purplea
   becomes `shapely.Point(lon, lat)`, matching the shapely objects the geojson branch produces.
 - Nulls stay `None`; an unparseable value raises `ValueError`.
 - `add_missing_fields()` adds a missing geopoint field as nulls.
+
+## 2026-12-09 09:57 — Cast year fields as nullable Int64
+
+Branch: `feature/yearmonth-period`
+
+`year` fields came back as `float64` (`2024.0`) whenever a value was missing, and
+`add_missing_fields()` raised on them.
+
+- `cast_field_types()` now returns `Int64`, so years stay integers with or without nulls.
+- `add_missing_fields()` adds a missing `year` field as an empty `Int64` column.
+- Considered `period[Y]` to match `yearmonth`, but rejected: `df.year == 2024` silently
+  returns False, `>= 2020` raises, and `to_sql` fails, which would break existing integer use.
