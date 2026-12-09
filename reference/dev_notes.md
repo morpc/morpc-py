@@ -110,3 +110,40 @@ that meant a needless download.
 - `test_load_package_fetches_shared_data_file_once` now moves the GeoPackage away from the
   package rather than copying it, so it still exercises the download path.
 - The release demo's consumer step now archives into `input_data`, matching the real call.
+
+## 2026-12-09 09:41 — Cast yearmonth fields as monthly Periods
+
+Branch: `feature/yearmonth-period`
+
+`cast_field_types()` had no branch for the Frictionless `yearmonth` type and fell through to
+`astype("yearmonth")`, so `load_data()` raised `TypeError` on any schema with one.
+
+- `yearmonth` now casts to `pd.PeriodIndex(..., freq="M")` (dtype `period[M]`). Chosen over
+  first-of-month datetimes because it keeps the type's meaning (no day) and writes back to CSV
+  as `YYYY-MM`. Nulls become `NaT`.
+- `add_missing_fields()` adds a missing `yearmonth` field as an empty `period[M]` column.
+
+## 2026-12-09 09:49 — Cast geopoint fields as shapely Points
+
+Branch: `feature/yearmonth-period`
+
+`geopoint` fell through to `astype("geopoint")` and raised `TypeError`, like `yearmonth`.
+It is the only other unsupported type used in local MORPC schemas (morpc-purpleair-model).
+
+- Each value is parsed with the schema field's own `read_cell()`, so all three Frictionless
+  formats (default `"lon, lat"`, array, object) are handled without reimplementing them, then
+  becomes `shapely.Point(lon, lat)`, matching the shapely objects the geojson branch produces.
+- Nulls stay `None`; an unparseable value raises `ValueError`.
+- `add_missing_fields()` adds a missing geopoint field as nulls.
+
+## 2026-12-09 09:57 — Cast year fields as nullable Int64
+
+Branch: `feature/yearmonth-period`
+
+`year` fields came back as `float64` (`2024.0`) whenever a value was missing, and
+`add_missing_fields()` raised on them.
+
+- `cast_field_types()` now returns `Int64`, so years stay integers with or without nulls.
+- `add_missing_fields()` adds a missing `year` field as an empty `Int64` column.
+- Considered `period[Y]` to match `yearmonth`, but rejected: `df.year == 2024` silently
+  returns False, `>= 2020` raises, and `to_sql` fails, which would break existing integer use.

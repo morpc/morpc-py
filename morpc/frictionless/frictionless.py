@@ -273,8 +273,28 @@ def cast_field_types(df, schema, forceInteger:bool=False, forceInt64:bool=False,
                 logger.error(f"Unable to parse date. {e}")
                 raise ValueError
 
+        # Nullable Int64 so a column with missing years stays integer instead of becoming float (2024.0).
         elif(fieldType == "year"):
-            outDF[fieldName] = [pd.to_datetime(x, format='%Y').year if re.match(r'[0-9]{4}',str(x)) else None for x in outDF[fieldName]]
+            outDF[fieldName] = pd.array([pd.to_datetime(x, format='%Y').year if re.match(r'[0-9]{4}',str(x)) else None for x in outDF[fieldName]], dtype="Int64")
+
+        # pandas has no "yearmonth" type. A monthly Period keeps its meaning (no day) and writes back out as YYYY-MM.
+        elif(fieldType == "yearmonth"):
+            outDF[fieldName] = pd.PeriodIndex(outDF[fieldName], freq="M")
+
+        # Frictionless parses each of its geopoint formats (default "lon, lat", array, object) to [lon, lat],
+        # the same order as shapely's (x, y). Points match the shapely objects the geojson branch produces.
+        elif(fieldType == "geopoint"):
+            points = []
+            for x in outDF[fieldName]:
+                if(x is None or (isinstance(x, float) and math.isnan(x))):
+                    points.append(None)
+                    continue
+                (lonLat, notes) = field.read_cell(x)
+                if(notes != None):
+                    logger.error(f"Unable to parse geopoint {x!r} in field {fieldName} with format {field.format}.")
+                    raise ValueError
+                points.append(shapely.Point(lonLat))
+            outDF[fieldName] = points
 
         elif(fieldType == "geojson"):
             if not str(outDF[fieldName].dtype) == 'geometry':
@@ -395,6 +415,12 @@ def add_missing_fields(df: pandas.DataFrame, schema: frictionless.Schema, fieldN
                 outDF[fieldName] = outDF[fieldName].astype("Int64")
             elif(fieldType == "number"):
                 outDF[fieldName] = outDF[fieldName].astype("float")
+            elif(fieldType == "year"):
+                outDF[fieldName] = outDF[fieldName].astype("Int64")
+            elif(fieldType == "yearmonth"):
+                outDF[fieldName] = outDF[fieldName].astype("period[M]")
+            elif(fieldType == "geopoint"):
+                pass  # an object column of None, as cast_field_types() leaves null points
             else:
                 outDF[fieldName] = outDF[fieldName].astype(fieldType)
         else:
