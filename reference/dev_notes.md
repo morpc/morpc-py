@@ -122,3 +122,16 @@ Branch: `feature/yearmonth-period`
   first-of-month datetimes because it keeps the type's meaning (no day) and writes back to CSV
   as `YYYY-MM`. Nulls become `NaT`.
 - `add_missing_fields()` adds a missing `yearmonth` field as an empty `period[M]` column.
+
+## 2026-12-09 09:49 — Cast geopoint fields as shapely Points
+
+Branch: `feature/yearmonth-period`
+
+`geopoint` fell through to `astype("geopoint")` and raised `TypeError`, like `yearmonth`.
+It is the only other unsupported type used in local MORPC schemas (morpc-purpleair-model).
+
+- Each value is parsed with the schema field's own `read_cell()`, so all three Frictionless
+  formats (default `"lon, lat"`, array, object) are handled without reimplementing them, then
+  becomes `shapely.Point(lon, lat)`, matching the shapely objects the geojson branch produces.
+- Nulls stay `None`; an unparseable value raises `ValueError`.
+- `add_missing_fields()` adds a missing geopoint field as nulls.

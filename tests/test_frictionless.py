@@ -451,3 +451,58 @@ def test_load_data_csv_with_yearmonth_round_trips(tmp_path):
     assert data["month"].dtype == pd.PeriodDtype("M")
     data.to_csv(tmp_path / "out.csv", index=False)
     assert (tmp_path / "out.csv").read_text() == (tmp_path / "data.csv").read_text()
+
+
+# --- geopoint ---
+
+@pytest.mark.parametrize("fmt, value", [
+    ("default", "-83.0, 39.96"),
+    ("array", "[-83.0, 39.96]"),
+    ("object", '{"lon": -83.0, "lat": 39.96}'),
+])
+def test_cast_field_types_geopoint_is_lon_lat_point(fmt, value):
+    import frictionless
+    import shapely
+    from morpc.frictionless import cast_field_types
+
+    schema = frictionless.Schema.from_descriptor({"fields": [{"name": "g", "type": "geopoint", "format": fmt}]})
+    out = cast_field_types(pd.DataFrame({"g": [value, None]}), schema)
+
+    assert out["g"][0] == shapely.Point(-83.0, 39.96)
+    assert out["g"][1] is None
+
+
+def test_cast_field_types_geopoint_invalid_value_raises():
+    import frictionless
+    from morpc.frictionless import cast_field_types
+
+    schema = frictionless.Schema.from_descriptor({"fields": [{"name": "g", "type": "geopoint"}]})
+    with pytest.raises(ValueError):
+        cast_field_types(pd.DataFrame({"g": ["not a point"]}), schema)
+
+
+def test_load_data_csv_with_geopoint(tmp_path):
+    import shapely
+
+    (tmp_path / "data.csv").write_text('id,g\n1,"-83.0, 39.96"\n2,\n')
+    (tmp_path / "data.schema.yaml").write_text(
+        "fields:\n  - name: id\n    type: integer\n  - name: g\n    type: geopoint\n"
+    )
+    (tmp_path / "data.resource.yaml").write_text(
+        "name: points\ntype: table\npath: data.csv\nformat: csv\nschema: data.schema.yaml\n"
+    )
+
+    data, _, _ = load_data(str(tmp_path / "data.resource.yaml"), validate=True)
+
+    assert data["g"][0] == shapely.Point(-83.0, 39.96)
+    assert data["g"][1] is None
+
+
+def test_add_missing_fields_adds_geopoint_as_nulls():
+    import frictionless
+    from morpc.frictionless import add_missing_fields
+
+    schema = frictionless.Schema.from_descriptor({"fields": [{"name": "id", "type": "integer"}, {"name": "g", "type": "geopoint"}]})
+    out = add_missing_fields(pd.DataFrame({"id": [1, 2]}), schema)
+
+    assert out["g"].isna().all()

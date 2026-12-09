@@ -280,6 +280,21 @@ def cast_field_types(df, schema, forceInteger:bool=False, forceInt64:bool=False,
         elif(fieldType == "yearmonth"):
             outDF[fieldName] = pd.PeriodIndex(outDF[fieldName], freq="M")
 
+        # Frictionless parses each of its geopoint formats (default "lon, lat", array, object) to [lon, lat],
+        # the same order as shapely's (x, y). Points match the shapely objects the geojson branch produces.
+        elif(fieldType == "geopoint"):
+            points = []
+            for x in outDF[fieldName]:
+                if(x is None or (isinstance(x, float) and math.isnan(x))):
+                    points.append(None)
+                    continue
+                (lonLat, notes) = field.read_cell(x)
+                if(notes != None):
+                    logger.error(f"Unable to parse geopoint {x!r} in field {fieldName} with format {field.format}.")
+                    raise ValueError
+                points.append(shapely.Point(lonLat))
+            outDF[fieldName] = points
+
         elif(fieldType == "geojson"):
             if not str(outDF[fieldName].dtype) == 'geometry':
                 try:
@@ -401,6 +416,8 @@ def add_missing_fields(df: pandas.DataFrame, schema: frictionless.Schema, fieldN
                 outDF[fieldName] = outDF[fieldName].astype("float")
             elif(fieldType == "yearmonth"):
                 outDF[fieldName] = outDF[fieldName].astype("period[M]")
+            elif(fieldType == "geopoint"):
+                pass  # an object column of None, as cast_field_types() leaves null points
             else:
                 outDF[fieldName] = outDF[fieldName].astype(fieldType)
         else:
