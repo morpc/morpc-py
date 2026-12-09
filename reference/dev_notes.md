@@ -68,3 +68,45 @@ command line length on the paths alone and fail the same way (WinError 206).
 release exists with only some assets. The rollback narrows that window but cannot close
 it: if the delete also fails, a partial release and its tag are left behind and must be
 removed by hand before retrying.
+
+## 2026-12-09 09:17 — Validate the _cache copy of a release-asset resource
+
+Branch: `fix/validate-uses-cache`
+
+`validate_resource()` validated a resource against its `path`, which for a published
+resource is a GitHub release URL. `load_data()` had already read and hash-checked the local
+`_cache` copy, but `validate=True` then fetched the URL, which fails with a 404 on a private
+release (frictionless sends no token) and fails offline.
+
+- When `path` is a URL and the `_cache` file exists next to the resource, validation now
+  runs against that local file. The existing CSV line-ending handling applies to it.
+- With no local cache, behavior is unchanged: the URL is validated.
+
+## 2026-12-09 09:23 — Release-and-load demo notebook
+
+Branch: `fix/validate-uses-cache`
+
+Added `doc/07-morpc-release-demo.ipynb`: the minimal end-to-end pattern for publishing a
+workflow's outputs as a GitHub release and loading them in another repo (data → schema →
+resource → `prepare_release()` → `create_release()` → `load_package()` into `input_data`).
+
+- Runs in a temp folder and uses `dryRun=True`, so executing it writes nothing to the repo
+  and publishes nothing.
+- The consumer step shows the release-URL call as text and runs against the local package,
+  since the demo has no real release. Its `validate=True` relies on the `_cache` fix above.
+
+## 2026-12-09 09:28 — load_package copies a local _cache instead of re-downloading
+
+Branch: `fix/validate-uses-cache`
+
+Loading a local package (e.g. a sibling repo's `output_data`) into a different `archiveDir`
+copied local-path data but re-downloaded release-asset data, even when the file was already
+on disk at the package's `_cache`. For large assets (geos-collect's ~195 MB GeoPackage)
+that meant a needless download.
+
+- `load_package()` now copies the `_cache` file from the package directory into
+  `archiveDir` when it exists there; `load_data()` then hash-checks and reuses it. Without
+  one, it downloads as before.
+- `test_load_package_fetches_shared_data_file_once` now moves the GeoPackage away from the
+  package rather than copying it, so it still exercises the download path.
+- The release demo's consumer step now archives into `input_data`, matching the real call.

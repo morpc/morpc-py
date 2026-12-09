@@ -340,8 +340,9 @@ def test_load_package_fetches_shared_data_file_once(tmp_path, monkeypatch):
         packageName="addresspoints",
     )
 
+    # Moved, not copied: with the file still beside the package, load_package() copies it instead of downloading.
     origin = tmp_path / "origin.gpkg"
-    shutil.copyfile("addresspoints.gpkg", str(origin))
+    shutil.move("addresspoints.gpkg", str(origin))
 
     calls = []
 

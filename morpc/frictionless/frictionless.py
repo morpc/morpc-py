@@ -895,6 +895,17 @@ def validate_resource(resourcePath, raiseErrors=True, **kwargs):
             logger.info("Validating resource on disk including data and schema (if applicable). This may take some time.")
             resourceOnDisk = frictionless.Resource(os.path.basename(resourcePath))
 
+            # A release-asset resource records a URL as its path and the local copy as _cache. Validate the
+            # local copy when it exists, as resolve_data_path() reads it: the URL may be a private release
+            # (404 without a token) or simply offline. Drop scheme so frictionless re-infers it for a file.
+            cache = resourceOnDisk.custom.get("_cache") if resourceOnDisk.custom else None
+            if(_is_url(resourceOnDisk.path) and cache != None and os.path.exists(cache)):
+                logger.info("Validating the local cached copy at {} rather than {}".format(cache, resourceOnDisk.path))
+                descriptor = resourceOnDisk.to_dict()
+                descriptor["path"] = cache
+                descriptor.pop("scheme", None)
+                resourceOnDisk = frictionless.Resource.from_descriptor(descriptor)
+
             # Frictionless checks hash and bytes against the raw file, which fails for a CSV checked out with
             # different line endings than it was hashed with. For a local CSV, check those two ourselves.
             dataPath = resourceOnDisk.path
@@ -1439,6 +1450,14 @@ def load_package(packagePath, resources=None, archiveDir=None, validate=False, *
             if os.path.abspath(sourceDataPath) != os.path.abspath(targetDataPath) and not os.path.exists(targetDataPath):
                 shutil.copyfile(sourceDataPath, targetDataPath)
             resourceDict["path"] = os.path.basename(resourceDict["path"])
+        # A release-asset resource in a local package may already have its data on disk at _cache (e.g. a
+        # sibling repo's output_data). Copy it into archiveDir, where load_data() looks for the cache, so
+        # it is hash-checked and reused rather than downloaded again.
+        elif packageDir is not None and resourceDict.get("_cache") is not None:
+            sourceDataPath = os.path.join(packageDir, resourceDict["_cache"])
+            targetDataPath = os.path.join(archiveDir, resourceDict["_cache"])
+            if os.path.abspath(sourceDataPath) != os.path.abspath(targetDataPath) and os.path.exists(sourceDataPath) and not os.path.exists(targetDataPath):
+                shutil.copyfile(sourceDataPath, targetDataPath)
         inlineResource = frictionless.Resource(resourceDict)
         resourceFilePath = os.path.join(archiveDir, f"{resource.name}.resource.yaml")
         write_resource(inlineResource, resourceFilePath)
