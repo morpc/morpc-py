@@ -697,6 +697,22 @@ def test_load_package_validates_cached_url_resource(tmp_path, monkeypatch):
     assert list(data["name"]) == ["alice", "bob"]
 
 
+def test_load_package_copies_local_cache_into_archive_dir(tmp_path, monkeypatch):
+    # A local package (e.g. a sibling repo's output_data) whose resources point at a release URL
+    # already has the data at _cache. Archiving it elsewhere must copy that file, not re-download it.
+    sourceDir = tmp_path / "source"
+    sourceDir.mkdir()
+    resourcePath = _build_cached_url_resource(sourceDir, monkeypatch)
+    create_package(str(sourceDir), [resourcePath.name], name="data", version="1.0.0")
+
+    archiveDir = tmp_path / "input_data"
+    results = load_package(str(sourceDir / "data.package.yaml"), archiveDir=str(archiveDir), validate=True)
+
+    data, _, _ = results["parcels"]
+    assert list(data["name"]) == ["alice", "bob"]
+    assert (archiveDir / "data.csv").read_bytes() == (sourceDir / "data.csv").read_bytes()
+
+
 # --- publish_paths ---
 
 def test_publish_paths_rewrites_path_and_records_cache(tmp_path):

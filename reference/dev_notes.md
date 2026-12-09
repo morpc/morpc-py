@@ -94,3 +94,19 @@ resource → `prepare_release()` → `create_release()` → `load_package()` int
   and publishes nothing.
 - The consumer step shows the release-URL call as text and runs against the local package,
   since the demo has no real release. Its `validate=True` relies on the `_cache` fix above.
+
+## 2026-12-09 09:28 — load_package copies a local _cache instead of re-downloading
+
+Branch: `fix/validate-uses-cache`
+
+Loading a local package (e.g. a sibling repo's `output_data`) into a different `archiveDir`
+copied local-path data but re-downloaded release-asset data, even when the file was already
+on disk at the package's `_cache`. For large assets (geos-collect's ~195 MB GeoPackage)
+that meant a needless download.
+
+- `load_package()` now copies the `_cache` file from the package directory into
+  `archiveDir` when it exists there; `load_data()` then hash-checks and reuses it. Without
+  one, it downloads as before.
+- `test_load_package_fetches_shared_data_file_once` now moves the GeoPackage away from the
+  package rather than copying it, so it still exercises the download path.
+- The release demo's consumer step now archives into `input_data`, matching the real call.

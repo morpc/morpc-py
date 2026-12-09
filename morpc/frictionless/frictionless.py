@@ -1450,6 +1450,14 @@ def load_package(packagePath, resources=None, archiveDir=None, validate=False, *
             if os.path.abspath(sourceDataPath) != os.path.abspath(targetDataPath) and not os.path.exists(targetDataPath):
                 shutil.copyfile(sourceDataPath, targetDataPath)
             resourceDict["path"] = os.path.basename(resourceDict["path"])
+        # A release-asset resource in a local package may already have its data on disk at _cache (e.g. a
+        # sibling repo's output_data). Copy it into archiveDir, where load_data() looks for the cache, so
+        # it is hash-checked and reused rather than downloaded again.
+        elif packageDir is not None and resourceDict.get("_cache") is not None:
+            sourceDataPath = os.path.join(packageDir, resourceDict["_cache"])
+            targetDataPath = os.path.join(archiveDir, resourceDict["_cache"])
+            if os.path.abspath(sourceDataPath) != os.path.abspath(targetDataPath) and os.path.exists(sourceDataPath) and not os.path.exists(targetDataPath):
+                shutil.copyfile(sourceDataPath, targetDataPath)
         inlineResource = frictionless.Resource(resourceDict)
         resourceFilePath = os.path.join(archiveDir, f"{resource.name}.resource.yaml")
         write_resource(inlineResource, resourceFilePath)
