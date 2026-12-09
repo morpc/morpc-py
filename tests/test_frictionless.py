@@ -407,3 +407,47 @@ def test_validate_resource_rejects_csv_with_different_data(tmp_path):
     resourcePath = _write_crlf_resource(tmp_path)
     (tmp_path / "data.csv").write_bytes(CSV_LF.replace(b"bob", b"eve"))
     assert not validate_resource(str(resourcePath))
+
+
+# --- yearmonth ---
+
+YEARMONTH_SCHEMA = {"fields": [{"name": "id", "type": "integer"}, {"name": "month", "type": "yearmonth"}]}
+
+
+def test_cast_field_types_yearmonth_is_monthly_period():
+    import frictionless
+    from morpc.frictionless import cast_field_types
+
+    df = pd.DataFrame({"id": [1, 2, 3], "month": ["2024-01", "2024-12", None]})
+    out = cast_field_types(df, frictionless.Schema.from_descriptor(YEARMONTH_SCHEMA))
+
+    assert out["month"].dtype == pd.PeriodDtype("M")
+    assert list(out["month"][:2]) == [pd.Period("2024-01", "M"), pd.Period("2024-12", "M")]
+    assert pd.isna(out["month"][2])
+
+
+def test_add_missing_fields_adds_yearmonth_as_period():
+    import frictionless
+    from morpc.frictionless import add_missing_fields
+
+    df = pd.DataFrame({"id": [1, 2]})
+    out = add_missing_fields(df, frictionless.Schema.from_descriptor(YEARMONTH_SCHEMA))
+
+    assert out["month"].dtype == pd.PeriodDtype("M")
+    assert out["month"].isna().all()
+
+
+def test_load_data_csv_with_yearmonth_round_trips(tmp_path):
+    import yaml
+
+    (tmp_path / "data.csv").write_text("id,month\n1,2024-01\n2,2024-12\n")
+    (tmp_path / "data.schema.yaml").write_text(yaml.safe_dump(YEARMONTH_SCHEMA))
+    (tmp_path / "data.resource.yaml").write_text(
+        "name: months\ntype: table\npath: data.csv\nformat: csv\nschema: data.schema.yaml\n"
+    )
+
+    data, _, _ = load_data(str(tmp_path / "data.resource.yaml"), validate=True)
+
+    assert data["month"].dtype == pd.PeriodDtype("M")
+    data.to_csv(tmp_path / "out.csv", index=False)
+    assert (tmp_path / "out.csv").read_text() == (tmp_path / "data.csv").read_text()

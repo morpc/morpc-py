@@ -276,6 +276,10 @@ def cast_field_types(df, schema, forceInteger:bool=False, forceInt64:bool=False,
         elif(fieldType == "year"):
             outDF[fieldName] = [pd.to_datetime(x, format='%Y').year if re.match(r'[0-9]{4}',str(x)) else None for x in outDF[fieldName]]
 
+        # pandas has no "yearmonth" type. A monthly Period keeps its meaning (no day) and writes back out as YYYY-MM.
+        elif(fieldType == "yearmonth"):
+            outDF[fieldName] = pd.PeriodIndex(outDF[fieldName], freq="M")
+
         elif(fieldType == "geojson"):
             if not str(outDF[fieldName].dtype) == 'geometry':
                 try:
@@ -395,6 +399,8 @@ def add_missing_fields(df: pandas.DataFrame, schema: frictionless.Schema, fieldN
                 outDF[fieldName] = outDF[fieldName].astype("Int64")
             elif(fieldType == "number"):
                 outDF[fieldName] = outDF[fieldName].astype("float")
+            elif(fieldType == "yearmonth"):
+                outDF[fieldName] = outDF[fieldName].astype("period[M]")
             else:
                 outDF[fieldName] = outDF[fieldName].astype(fieldType)
         else:

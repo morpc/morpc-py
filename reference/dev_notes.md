@@ -110,3 +110,15 @@ that meant a needless download.
 - `test_load_package_fetches_shared_data_file_once` now moves the GeoPackage away from the
   package rather than copying it, so it still exercises the download path.
 - The release demo's consumer step now archives into `input_data`, matching the real call.
+
+## 2026-12-09 09:41 — Cast yearmonth fields as monthly Periods
+
+Branch: `feature/yearmonth-period`
+
+`cast_field_types()` had no branch for the Frictionless `yearmonth` type and fell through to
+`astype("yearmonth")`, so `load_data()` raised `TypeError` on any schema with one.
+
+- `yearmonth` now casts to `pd.PeriodIndex(..., freq="M")` (dtype `period[M]`). Chosen over
+  first-of-month datetimes because it keeps the type's meaning (no day) and writes back to CSV
+  as `YYYY-MM`. Nulls become `NaT`.
+- `add_missing_fields()` adds a missing `yearmonth` field as an empty `period[M]` column.
