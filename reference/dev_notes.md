@@ -81,3 +81,16 @@ release (frictionless sends no token) and fails offline.
 - When `path` is a URL and the `_cache` file exists next to the resource, validation now
   runs against that local file. The existing CSV line-ending handling applies to it.
 - With no local cache, behavior is unchanged: the URL is validated.
+
+## 2026-12-09 09:23 — Release-and-load demo notebook
+
+Branch: `fix/validate-uses-cache`
+
+Added `doc/07-morpc-release-demo.ipynb`: the minimal end-to-end pattern for publishing a
+workflow's outputs as a GitHub release and loading them in another repo (data → schema →
+resource → `prepare_release()` → `create_release()` → `load_package()` into `input_data`).
+
+- Runs in a temp folder and uses `dryRun=True`, so executing it writes nothing to the repo
+  and publishes nothing.
+- The consumer step shows the release-URL call as text and runs against the local package,
+  since the demo has no real release. Its `validate=True` relies on the `_cache` fix above.
